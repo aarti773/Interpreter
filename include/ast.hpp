@@ -1,0 +1,71 @@
+#pragma once
+
+#include "token.hpp"
+
+#include <memory>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace ast {
+
+struct Expr;
+using ExprPtr = std::unique_ptr<Expr>;
+
+struct Literal { Token value; };
+struct Variable { Token name; };
+
+struct Unary {
+    Token op;
+    ExprPtr operand;
+};
+
+struct Binary {
+    ExprPtr left;
+    Token op;
+    ExprPtr right;
+};
+
+struct Assign {
+    Token name;
+    ExprPtr value;
+};
+
+// Parentheses are represented by the nesting of the expression nodes.
+struct Expr {
+    using Node = std::variant<Literal, Variable, Unary, Binary, Assign>;
+    explicit Expr(Node value) : node(std::move(value)) {}
+    Node node;
+};
+
+struct Stmt;
+using StmtPtr = std::unique_ptr<Stmt>;
+using Program = std::vector<StmtPtr>;
+
+struct Let {
+    Token name;
+    ExprPtr initializer;
+};
+
+struct Expression { ExprPtr expression; };
+struct Print { ExprPtr expression; };
+struct Block { Program statements; };
+
+struct If {
+    ExprPtr condition;
+    StmtPtr thenBranch;
+    StmtPtr elseBranch; // Null when the source has no else clause.
+};
+
+struct While {
+    ExprPtr condition;
+    StmtPtr body;
+};
+
+struct Stmt {
+    using Node = std::variant<Let, Expression, Print, Block, If, While>;
+    explicit Stmt(Node value) : node(std::move(value)) {}
+    Node node;
+};
+
+} // namespace ast

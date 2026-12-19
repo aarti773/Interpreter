@@ -14,6 +14,10 @@ if(BUILD_TESTING)
     target_link_libraries(lexer_tests PRIVATE lexer)
     add_test(NAME lexer_tests COMMAND lexer_tests)
 
+    add_executable(ast_tests tests/ast_tests.cpp)
+    target_link_libraries(ast_tests PRIVATE lexer)
+    add_test(NAME ast_tests COMMAND ast_tests)
+
     add_test(NAME startup COMMAND interpreter)
     set_tests_properties(startup PROPERTIES PASS_REGULAR_EXPRESSION "Interpreter")
 endif()
