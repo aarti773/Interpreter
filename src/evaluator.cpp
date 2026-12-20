@@ -61,14 +61,14 @@ double number(const Value& value, const Token& op) {
     error(op, "Expected numeric operand for '" + op.lexeme + "'");
 }
 
-Value binary(const ast::Binary& expr) {
+Value binary(const ast::Binary& expr, Environment& env) {
     const auto& op = expr.op;
-    const Value left = evaluate(*expr.left);
+    const Value left = evaluate(*expr.left, env);
     // Keep right-hand evaluation inside the short-circuit operators.
-    if (op.type == T::And) return truthy(left) && truthy(evaluate(*expr.right));
-    if (op.type == T::Or) return truthy(left) || truthy(evaluate(*expr.right));
+    if (op.type == T::And) return truthy(left) && truthy(evaluate(*expr.right, env));
+    if (op.type == T::Or) return truthy(left) || truthy(evaluate(*expr.right, env));
 
-    const Value right = evaluate(*expr.right);
+    const Value right = evaluate(*expr.right, env);
     if (op.type == T::Equal) return left == right;
     if (op.type == T::NotEqual) return left != right;
     if (op.type == T::Plus) {
@@ -105,17 +105,65 @@ Value binary(const ast::Binary& expr) {
 } // namespace
 
 Value evaluate(const ast::Expr& expression) {
+    Environment env;
+    return evaluate(expression, env);
+}
+
+Value evaluate(const ast::Expr& expression, Environment& env) {
     const auto& node = expression.node;
     if (auto value = std::get_if<ast::Literal>(&node)) return literal(value->value);
-    if (auto expr = std::get_if<ast::Binary>(&node)) return binary(*expr);
+    if (auto expr = std::get_if<ast::Binary>(&node)) return binary(*expr, env);
     if (auto expr = std::get_if<ast::Unary>(&node)) {
-        const Value operand = evaluate(*expr->operand);
+        const Value operand = evaluate(*expr->operand, env);
         if (expr->op.type == T::Not) return !truthy(operand);
         if (expr->op.type == T::Minus) return -number(operand, expr->op);
         error(expr->op, "Invalid unary operator");
     }
     if (auto variable = std::get_if<ast::Variable>(&node)) {
-        error(variable->name, "Undefined variable '" + variable->name.lexeme + "'");
+        return env.lookup(variable->name);
     }
-    error(std::get<ast::Assign>(node).name, "Assignment is not supported yet");
+    const auto& assign = std::get<ast::Assign>(node);
+    auto& slot = env.lookup(assign.name);
+    slot = evaluate(*assign.value, env);
+    return slot;
+}
+
+void Environment::declare(const Token& name, Value value) {
+    if (!variables.emplace(name.lexeme, std::move(value)).second) {
+        error(name, "Duplicate declaration '" + name.lexeme + "'");
+    }
+}
+
+Value& Environment::lookup(const Token& name) {
+    auto it = variables.find(name.lexeme);
+    if (it == variables.end()) error(name, "Undefined variable '" + name.lexeme + "'");
+    return it->second;
+}
+
+static std::string display(const Value& value) {
+    if (auto text = std::get_if<std::string>(&value)) return *text;
+    if (auto boolean = std::get_if<bool>(&value)) return *boolean ? "true" : "false";
+    if (auto n = std::get_if<double>(&value)) {
+        char buffer[64];
+        const auto result = std::to_chars(buffer, buffer + sizeof buffer, *n,
+                                          std::chars_format::general);
+        if (result.ec != std::errc{}) throw RuntimeError("Cannot format number");
+        return std::string(buffer, result.ptr);
+    }
+    return "null";
+}
+
+void execute(const ast::Program& program, Environment& env, std::ostream& output) {
+    for (const auto& statement : program) {
+        const auto& node = statement->node;
+        if (auto decl = std::get_if<ast::Let>(&node)) {
+            env.declare(decl->name, evaluate(*decl->initializer, env));
+        } else if (auto print = std::get_if<ast::Print>(&node)) {
+            output << display(evaluate(*print->expression, env)) << '\n';
+        } else if (auto expr = std::get_if<ast::Expression>(&node)) {
+            evaluate(*expr->expression, env);
+        } else {
+            throw RuntimeError("Unsupported statement");
+        }
+    }
 }

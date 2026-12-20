@@ -30,6 +30,10 @@ if(BUILD_TESTING)
     target_link_libraries(evaluator_tests PRIVATE parser evaluator)
     add_test(NAME evaluator_tests COMMAND evaluator_tests)
 
+    add_executable(statement_tests tests/statement_tests.cpp)
+    target_link_libraries(statement_tests PRIVATE parser evaluator)
+    add_test(NAME statement_tests COMMAND statement_tests)
+
     add_test(NAME startup COMMAND interpreter)
     set_tests_properties(startup PROPERTIES PASS_REGULAR_EXPRESSION "Interpreter")
 endif()

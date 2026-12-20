@@ -12,3 +12,4 @@ public:
 
 // Parse one expression followed by the lexer's End token.
 ast::ExprPtr parseExpression(const std::vector<Token>& tokens);
+ast::Program parseProgram(const std::vector<Token>& tokens);

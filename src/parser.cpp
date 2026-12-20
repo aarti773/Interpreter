@@ -24,13 +24,22 @@ int precedence(T type) {
 
 class Parser {
 public:
-    explicit Parser(const std::vector<Token>& input) : tokens(input) {}
-
-    ast::ExprPtr parse() {
+    explicit Parser(const std::vector<Token>& input) : tokens(input) {
         if (tokens.empty() || tokens.back().type != T::End) {
             throw ParseError("Missing end token");
         }
-        auto result = binary(1);
+    }
+
+    ast::Program program() {
+        ast::Program statements;
+        while (current < tokens.size() - 1) {
+            statements.push_back(statement());
+        }
+        return statements;
+    }
+
+    ast::ExprPtr parse() {
+        auto result = assignment();
         if (current != tokens.size() - 1) {
             error("Unexpected token after expression");
         }
@@ -46,6 +55,42 @@ private:
     [[noreturn]] void error(const std::string& message) const {
         throw ParseError("Line " + std::to_string(peek().line) + ", column " +
                          std::to_string(peek().column) + ": " + message);
+    }
+
+    const Token& consume(T type, const char* message) {
+        if (peek().type != type) error(message);
+        return tokens[current++];
+    }
+
+    ast::StmtPtr statement() {
+        if (peek().type == T::Let) {
+            ++current;
+            const auto& name = consume(T::Identifier, "Expected variable name");
+            consume(T::Assign, "Expected '=' after variable name");
+            auto value = assignment();
+            consume(T::Semicolon, "Expected ';' after declaration");
+            return std::make_unique<ast::Stmt>(ast::Let{name, std::move(value)});
+        }
+        if (peek().type == T::Print) {
+            ++current;
+            consume(T::LeftParen, "Expected '(' after print");
+            auto value = assignment();
+            consume(T::RightParen, "Expected ')' after print argument");
+            consume(T::Semicolon, "Expected ';' after print");
+            return std::make_unique<ast::Stmt>(ast::Print{std::move(value)});
+        }
+        auto value = assignment();
+        consume(T::Semicolon, "Expected ';' after expression");
+        return std::make_unique<ast::Stmt>(ast::Expression{std::move(value)});
+    }
+
+    ast::ExprPtr assignment() {
+        auto target = binary(1);
+        if (peek().type != T::Assign) return target;
+        auto variable = std::get_if<ast::Variable>(&target->node);
+        if (!variable) error("Invalid assignment target");
+        ++current;
+        return std::make_unique<ast::Expr>(ast::Assign{variable->name, assignment()});
     }
 
     ast::ExprPtr binary(int minimum) {
@@ -80,7 +125,7 @@ private:
                 return std::make_unique<ast::Expr>(ast::Variable{tokens[current++]});
             case T::LeftParen: {
                 ++current;
-                auto inner = binary(1);
+                auto inner = assignment();
                 if (peek().type != T::RightParen) {
                     error("Expected ')' after expression");
                 }
@@ -95,4 +140,8 @@ private:
 
 ast::ExprPtr parseExpression(const std::vector<Token>& tokens) {
     return Parser(tokens).parse();
+}
+
+ast::Program parseProgram(const std::vector<Token>& tokens) {
+    return Parser(tokens).program();
 }
