@@ -46,6 +46,17 @@ int main() try {
     reject<ParseError>(env, "x+1 = 2;", "Line 1, column 5: Invalid assignment target");
     reject<ParseError>(env, "print x;", "Line 1, column 7: Expected '(' after print");
     reject<ParseError>(env, "x = 3", "Line 1, column 6: Expected ';' after expression");
+    expect(env, "{} {{}}", "");
+    expect(env, "let a = 1; { let a = a + 1; { a = a + 3; } print(a); } print(a);",
+           "5\n1\n");
+    expect(env, "{{ a = 9; }} print(a);", "9\n");
+    expect(env, "{ let b = 1; } { let b = 2; print(b); }", "2\n");
+    reject<RuntimeError>(env, "print(b);", "Line 1, column 7: Undefined variable 'b'");
+    reject<RuntimeError>(env, "{ let a = 4; let a = 5; }",
+                         "Line 1, column 18: Duplicate declaration 'a'");
+    expect(env, "print(a);", "9\n");
+    reject<ParseError>(env, "{\n{}", "Line 2, column 3: Expected '}' after block");
+    reject<ParseError>(env, "}", "Line 1, column 1: Unexpected '}'");
     Environment separate;
     reject<RuntimeError>(separate, "x;", "Line 1, column 1: Undefined variable 'x'");
     return 0;

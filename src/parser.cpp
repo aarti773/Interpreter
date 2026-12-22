@@ -63,6 +63,16 @@ private:
     }
 
     ast::StmtPtr statement() {
+        if (peek().type == T::LeftBrace) {
+            ++current;
+            ast::Block block;
+            while (peek().type != T::RightBrace && peek().type != T::End) {
+                block.statements.push_back(statement());
+            }
+            consume(T::RightBrace, "Expected '}' after block");
+            return std::make_unique<ast::Stmt>(std::move(block));
+        }
+        if (peek().type == T::RightBrace) error("Unexpected '}'");
         if (peek().type == T::Let) {
             ++current;
             const auto& name = consume(T::Identifier, "Expected variable name");

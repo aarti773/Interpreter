@@ -135,9 +135,11 @@ void Environment::declare(const Token& name, Value value) {
 }
 
 Value& Environment::lookup(const Token& name) {
-    auto it = variables.find(name.lexeme);
-    if (it == variables.end()) error(name, "Undefined variable '" + name.lexeme + "'");
-    return it->second;
+    for (auto scope = this; scope; scope = scope->parent) {
+        auto it = scope->variables.find(name.lexeme);
+        if (it != scope->variables.end()) return it->second;
+    }
+    error(name, "Undefined variable '" + name.lexeme + "'");
 }
 
 static std::string display(const Value& value) {
@@ -156,7 +158,10 @@ static std::string display(const Value& value) {
 void execute(const ast::Program& program, Environment& env, std::ostream& output) {
     for (const auto& statement : program) {
         const auto& node = statement->node;
-        if (auto decl = std::get_if<ast::Let>(&node)) {
+        if (auto block = std::get_if<ast::Block>(&node)) {
+            Environment local(&env);
+            execute(block->statements, local, output);
+        } else if (auto decl = std::get_if<ast::Let>(&node)) {
             env.declare(decl->name, evaluate(*decl->initializer, env));
         } else if (auto print = std::get_if<ast::Print>(&node)) {
             output << display(evaluate(*print->expression, env)) << '\n';
