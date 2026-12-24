@@ -2,6 +2,7 @@
 #include "lexer.hpp"
 #include "parser.hpp"
 
+#include <fstream>
 #include <iostream>
 #include <sstream>
 
@@ -30,6 +31,34 @@ void reject(Environment& env, const std::string& source, const std::string& mess
 } // namespace
 
 int main() try {
+    Environment flow;
+    expect(flow, "if (false) print(1/0); else print(2);", "2\n");
+    expect(flow, "if (true) if (null) print(1); else print(3);", "3\n");
+    expect(flow, "if (0) { print(4); } else print(missing);", "4\n");
+    expect(flow, "if (false) print(0); while (false) print(1/0);", "");
+    expect(flow, R"(
+        let row = 0;
+        while (row < 2) {
+            let col = 0;
+            while (col < 3) {
+                if (col != 1) print(row * 10 + col);
+                col = col + 1;
+            }
+            row = row + 1;
+        }
+    )", "0\n2\n10\n12\n");
+    reject<ParseError>(flow, "else print(1);", "Line 1, column 1: Unexpected 'else' without matching 'if'");
+    reject<ParseError>(flow, "if true {}", "Line 1, column 4: Expected '(' before condition");
+    reject<ParseError>(flow, "while (true {}", "Line 1, column 13: Expected ')' after condition");
+    reject<ParseError>(flow, "if (true) let x = 1;", "Line 1, column 11: Use a block around a declaration");
+
+    std::ifstream file("examples/fibonacci.txt");
+    if (!file) throw std::runtime_error("Cannot open Fibonacci example");
+    std::ostringstream source;
+    source << file.rdbuf();
+    expect(flow, source.str(), "0\n1\n1\n2\n3\n5\n8\n13\n21\n34\n");
+    reject<RuntimeError>(flow, "temp;", "Line 1, column 1: Undefined variable 'temp'");
+
     Environment env;
     expect(env, "// empty", "");
     expect(env, "let x = 2; x + 7; x = x * 3; print(x);", "6\n");

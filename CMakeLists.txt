@@ -33,6 +33,8 @@ if(BUILD_TESTING)
     add_executable(statement_tests tests/statement_tests.cpp)
     target_link_libraries(statement_tests PRIVATE parser evaluator)
     add_test(NAME statement_tests COMMAND statement_tests)
+    set_tests_properties(statement_tests PROPERTIES TIMEOUT 10
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 
     add_test(NAME startup COMMAND interpreter)
     set_tests_properties(startup PROPERTIES PASS_REGULAR_EXPRESSION "Interpreter")

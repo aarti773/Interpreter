@@ -62,7 +62,31 @@ private:
         return tokens[current++];
     }
 
+    ast::StmtPtr body() {
+        if (peek().type == T::Let) error("Use a block around a declaration");
+        return statement();
+    }
+
     ast::StmtPtr statement() {
+        if (peek().type == T::If || peek().type == T::While) {
+            const auto keyword = tokens[current++].type;
+            consume(T::LeftParen, "Expected '(' before condition");
+            auto condition = assignment();
+            consume(T::RightParen, "Expected ')' after condition");
+            auto first = body();
+            if (keyword == T::While) {
+                return std::make_unique<ast::Stmt>(
+                    ast::While{std::move(condition), std::move(first)});
+            }
+            ast::StmtPtr alternative;
+            if (peek().type == T::Else) {
+                ++current;
+                alternative = body();
+            }
+            return std::make_unique<ast::Stmt>(ast::If{
+                std::move(condition), std::move(first), std::move(alternative)});
+        }
+        if (peek().type == T::Else) error("Unexpected 'else' without matching 'if'");
         if (peek().type == T::LeftBrace) {
             ++current;
             ast::Block block;

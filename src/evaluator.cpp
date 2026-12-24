@@ -155,20 +155,30 @@ static std::string display(const Value& value) {
     return "null";
 }
 
+static void executeStatement(const ast::Stmt& statement, Environment& env, std::ostream& output) {
+    const auto& node = statement.node;
+    if (auto block = std::get_if<ast::Block>(&node)) {
+        Environment local(&env);
+        execute(block->statements, local, output);
+    } else if (auto decl = std::get_if<ast::Let>(&node)) {
+        env.declare(decl->name, evaluate(*decl->initializer, env));
+    } else if (auto print = std::get_if<ast::Print>(&node)) {
+        output << display(evaluate(*print->expression, env)) << '\n';
+    } else if (auto expr = std::get_if<ast::Expression>(&node)) {
+        evaluate(*expr->expression, env);
+    } else if (auto branch = std::get_if<ast::If>(&node)) {
+        const auto& selected = truthy(evaluate(*branch->condition, env))
+            ? branch->thenBranch : branch->elseBranch;
+        if (selected) executeStatement(*selected, env, output);
+    } else if (auto loop = std::get_if<ast::While>(&node)) {
+        while (truthy(evaluate(*loop->condition, env))) {
+            executeStatement(*loop->body, env, output);
+        }
+    }
+}
+
 void execute(const ast::Program& program, Environment& env, std::ostream& output) {
     for (const auto& statement : program) {
-        const auto& node = statement->node;
-        if (auto block = std::get_if<ast::Block>(&node)) {
-            Environment local(&env);
-            execute(block->statements, local, output);
-        } else if (auto decl = std::get_if<ast::Let>(&node)) {
-            env.declare(decl->name, evaluate(*decl->initializer, env));
-        } else if (auto print = std::get_if<ast::Print>(&node)) {
-            output << display(evaluate(*print->expression, env)) << '\n';
-        } else if (auto expr = std::get_if<ast::Expression>(&node)) {
-            evaluate(*expr->expression, env);
-        } else {
-            throw RuntimeError("Unsupported statement");
-        }
+        executeStatement(*statement, env, output);
     }
 }
