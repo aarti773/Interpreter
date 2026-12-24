@@ -10,6 +10,9 @@ target_link_libraries(parser PUBLIC lexer)
 add_library(evaluator src/evaluator.cpp)
 target_link_libraries(evaluator PUBLIC lexer)
 target_link_libraries(interpreter PRIVATE parser evaluator)
+if(MINGW)
+    target_link_options(interpreter PRIVATE -static)
+endif()
 set_target_properties(interpreter lexer parser evaluator PROPERTIES CXX_EXTENSIONS OFF)
 
 include(CTest)
@@ -36,6 +39,7 @@ if(BUILD_TESTING)
     set_tests_properties(statement_tests PROPERTIES TIMEOUT 10
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 
-    add_test(NAME startup COMMAND interpreter)
-    set_tests_properties(startup PROPERTIES PASS_REGULAR_EXPRESSION "Interpreter")
+    add_test(NAME cli_tests COMMAND ${CMAKE_COMMAND}
+        -DCLI=$<TARGET_FILE:interpreter> -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.cmake)
+    set_tests_properties(cli_tests PROPERTIES TIMEOUT 15)
 endif()
