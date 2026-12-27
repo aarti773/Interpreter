@@ -62,8 +62,18 @@ struct While {
     StmtPtr body;
 };
 
+struct For {
+    StmtPtr initializer;
+    ExprPtr condition;
+    ExprPtr update;
+    StmtPtr body;
+};
+
+struct Break {};
+struct Continue {};
+
 struct Stmt {
-    using Node = std::variant<Let, Expression, Print, Block, If, While>;
+    using Node = std::variant<Let, Expression, Print, Block, If, While, For, Break, Continue>;
     explicit Stmt(Node value) : node(std::move(value)) {}
     Node node;
 };

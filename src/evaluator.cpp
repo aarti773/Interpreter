@@ -155,11 +155,18 @@ static std::string display(const Value& value) {
     return "null";
 }
 
-static void executeStatement(const ast::Stmt& statement, Environment& env, std::ostream& output) {
+namespace {
+enum class Flow { Normal, Break, Continue };
+
+Flow executeStatements(const ast::Program& program, Environment& env, std::ostream& output);
+
+Flow executeStatement(const ast::Stmt& statement, Environment& env, std::ostream& output) {
     const auto& node = statement.node;
+    if (std::holds_alternative<ast::Break>(node)) return Flow::Break;
+    if (std::holds_alternative<ast::Continue>(node)) return Flow::Continue;
     if (auto block = std::get_if<ast::Block>(&node)) {
         Environment local(&env);
-        execute(block->statements, local, output);
+        return executeStatements(block->statements, local, output);
     } else if (auto decl = std::get_if<ast::Let>(&node)) {
         env.declare(decl->name, evaluate(*decl->initializer, env));
     } else if (auto print = std::get_if<ast::Print>(&node)) {
@@ -169,16 +176,32 @@ static void executeStatement(const ast::Stmt& statement, Environment& env, std::
     } else if (auto branch = std::get_if<ast::If>(&node)) {
         const auto& selected = truthy(evaluate(*branch->condition, env))
             ? branch->thenBranch : branch->elseBranch;
-        if (selected) executeStatement(*selected, env, output);
+        if (selected) return executeStatement(*selected, env, output);
     } else if (auto loop = std::get_if<ast::While>(&node)) {
         while (truthy(evaluate(*loop->condition, env))) {
-            executeStatement(*loop->body, env, output);
+            if (executeStatement(*loop->body, env, output) == Flow::Break) break;
+        }
+    } else if (auto loop = std::get_if<ast::For>(&node)) {
+        Environment local(&env);
+        if (loop->initializer) executeStatement(*loop->initializer, local, output);
+        while (!loop->condition || truthy(evaluate(*loop->condition, local))) {
+            if (executeStatement(*loop->body, local, output) == Flow::Break) break;
+            // A continue still runs the update before the next condition check.
+            if (loop->update) evaluate(*loop->update, local);
         }
     }
+    return Flow::Normal;
 }
 
-void execute(const ast::Program& program, Environment& env, std::ostream& output) {
+Flow executeStatements(const ast::Program& program, Environment& env, std::ostream& output) {
     for (const auto& statement : program) {
-        executeStatement(*statement, env, output);
+        auto flow = executeStatement(*statement, env, output);
+        if (flow != Flow::Normal) return flow;
     }
+    return Flow::Normal;
+}
+} // namespace
+
+void execute(const ast::Program& program, Environment& env, std::ostream& output) {
+    executeStatements(program, env, output);
 }

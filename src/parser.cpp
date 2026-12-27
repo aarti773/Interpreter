@@ -49,6 +49,7 @@ public:
 private:
     const std::vector<Token>& tokens;
     std::size_t current = 0;
+    std::size_t loopDepth = 0;
 
     const Token& peek() const { return tokens[current]; }
 
@@ -67,17 +68,51 @@ private:
         return statement();
     }
 
+    ast::StmtPtr loopBody() {
+        ++loopDepth;
+        auto result = body();
+        --loopDepth;
+        return result;
+    }
+
+    ast::StmtPtr forStatement() {
+        ++current;
+        consume(T::LeftParen, "Expected '(' after for");
+        ast::For loop;
+        if (peek().type == T::Semicolon) {
+            ++current;
+        } else if (peek().type == T::Let) {
+            loop.initializer = statement();
+        } else {
+            loop.initializer = expressionStatement();
+        }
+        if (peek().type != T::Semicolon) loop.condition = assignment();
+        consume(T::Semicolon, "Expected ';' after loop condition");
+        if (peek().type != T::RightParen) loop.update = assignment();
+        consume(T::RightParen, "Expected ')' after for clauses");
+        loop.body = loopBody();
+        return std::make_unique<ast::Stmt>(std::move(loop));
+    }
+
     ast::StmtPtr statement() {
+        if (peek().type == T::For) return forStatement();
+        if (peek().type == T::Break || peek().type == T::Continue) {
+            if (loopDepth == 0) error("'" + peek().lexeme + "' outside loop");
+            const auto keyword = tokens[current++].type;
+            consume(T::Semicolon, "Expected ';' after loop control statement");
+            if (keyword == T::Break) return std::make_unique<ast::Stmt>(ast::Break{});
+            return std::make_unique<ast::Stmt>(ast::Continue{});
+        }
         if (peek().type == T::If || peek().type == T::While) {
             const auto keyword = tokens[current++].type;
             consume(T::LeftParen, "Expected '(' before condition");
             auto condition = assignment();
             consume(T::RightParen, "Expected ')' after condition");
-            auto first = body();
             if (keyword == T::While) {
                 return std::make_unique<ast::Stmt>(
-                    ast::While{std::move(condition), std::move(first)});
+                    ast::While{std::move(condition), loopBody()});
             }
+            auto first = body();
             ast::StmtPtr alternative;
             if (peek().type == T::Else) {
                 ++current;
@@ -113,6 +148,10 @@ private:
             consume(T::Semicolon, "Expected ';' after print");
             return std::make_unique<ast::Stmt>(ast::Print{std::move(value)});
         }
+        return expressionStatement();
+    }
+
+    ast::StmtPtr expressionStatement() {
         auto value = assignment();
         consume(T::Semicolon, "Expected ';' after expression");
         return std::make_unique<ast::Stmt>(ast::Expression{std::move(value)});

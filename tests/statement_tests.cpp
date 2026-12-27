@@ -31,6 +31,27 @@ void reject(Environment& env, const std::string& source, const std::string& mess
 } // namespace
 
 int main() try {
+    Environment loops;
+    expect(loops, R"(
+        for (let i = 0; i < 3; i = i + 1) {
+            if (i == 1) continue;
+            let j = 0;
+            while (true) {
+                j = j + 1;
+                if (j == 1) { continue; }
+                if (j == 3) break;
+                print(i * 10 + j);
+            }
+        }
+    )", "2\n22\n");
+    reject<RuntimeError>(loops, "print(i);", "Line 1, column 7: Undefined variable 'i'");
+    expect(loops, "let n = 9; for (n = 0; ; n = n + 1) if (n == 2) break; print(n);", "2\n");
+    expect(loops, "for (;;) { print(n); break; } for (; false; ) print(99);", "2\n");
+    expect(loops, "for (let n = 0; n < 1; n = n + 1) print(n); print(n);", "0\n2\n");
+    reject<ParseError>(loops, "while (false) {} \nbreak;", "Line 2, column 1: 'break' outside loop");
+    reject<ParseError>(loops, "if (false) continue;", "Line 1, column 12: 'continue' outside loop");
+    reject<ParseError>(loops, "for (; true) {}", "Line 1, column 12: Expected ';' after loop condition");
+
     Environment flow;
     expect(flow, "if (false) print(1/0); else print(2);", "2\n");
     expect(flow, "if (true) if (null) print(1); else print(3);", "3\n");
