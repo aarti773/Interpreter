@@ -41,14 +41,36 @@ int runFile(const char* path) {
     }
 }
 
-bool openBlock(const std::vector<Token>& tokens) {
-    int depth = 0;
+bool needsMoreInput(const std::vector<Token>& tokens) {
+    using T = TokenType;
+    std::vector<T> expected;
+    T previous = T::End;
+    std::size_t forHeader = 0;
     for (const auto& token : tokens) {
-        if (token.type == TokenType::LeftBrace) ++depth;
-        if (token.type == TokenType::RightBrace) --depth;
-        if (depth < 0) return false;
+        switch (token.type) {
+            case T::LeftBrace: expected.push_back(T::RightBrace); break;
+            case T::LeftBracket: expected.push_back(T::RightBracket); break;
+            case T::LeftParen:
+                expected.push_back(T::RightParen);
+                if (previous == T::For) forHeader = expected.size();
+                break;
+            case T::RightBrace:
+            case T::RightBracket:
+            case T::RightParen:
+                // Let the parser diagnose mismatches immediately.
+                if (expected.empty() || expected.back() != token.type) return false;
+                if (expected.size() == forHeader) forHeader = 0;
+                expected.pop_back();
+                break;
+            case T::Semicolon:
+                if (!expected.empty() && expected.back() != T::RightBrace &&
+                    expected.size() != forHeader) return false;
+                break;
+            default: break;
+        }
+        previous = token.type;
     }
-    return depth > 0;
+    return !expected.empty();
 }
 
 int repl() {
@@ -67,7 +89,7 @@ int repl() {
         pending += line;
         try {
             auto tokens = tokenize(pending);
-            if (openBlock(tokens)) {
+            if (needsMoreInput(tokens)) {
                 pending += '\n';
                 continue;
             }
@@ -78,7 +100,7 @@ int repl() {
         pending.clear();
     }
     if (!pending.empty()) {
-        std::cerr << "Syntax error: unfinished block at end of input\n";
+        std::cerr << "Syntax error: unfinished input at end of session\n";
         return 1;
     }
     return 0;

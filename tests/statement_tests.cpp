@@ -98,6 +98,13 @@ int main() try {
         released = std::get<FunctionPtr>(evaluate(*parseExpression(tokenize("saved")), session));
     }
     if (!released.expired()) throw std::runtime_error("Closure cycle survived session");
+    std::weak_ptr<Array> releasedArray;
+    {
+        Environment session;
+        run("let saved = null; { let a = [null]; fun get() { return a; } a[0] = get; saved = a; }", session);
+        releasedArray = std::get<ArrayPtr>(evaluate(*parseExpression(tokenize("saved")), session));
+    }
+    if (!releasedArray.expired()) throw std::runtime_error("Array and closure cycle survived session");
 
     Environment functions;
     expect(functions, "fun fact(n) { if (n <= 1) return 1; return n * fact(n - 1); }", "");

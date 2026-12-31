@@ -1,8 +1,17 @@
-execute_process(COMMAND "${CLI}" "${CMAKE_CURRENT_LIST_DIR}/../examples/fibonacci.txt"
-    RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
-if(NOT status EQUAL 0 OR NOT out STREQUAL "0\n1\n1\n2\n3\n5\n8\n13\n21\n34\n" OR err)
-    message(FATAL_ERROR "Fibonacci failed: ${out} ${err}")
-endif()
+function(check_example name expected)
+    execute_process(COMMAND "${CLI}" "${CMAKE_CURRENT_LIST_DIR}/../examples/${name}.txt"
+        RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    if(NOT status EQUAL 0 OR NOT out STREQUAL expected OR err)
+        message(FATAL_ERROR "${name} failed: ${out} ${err}")
+    endif()
+endfunction()
+
+check_example(fibonacci "0\n1\n1\n2\n3\n5\n8\n13\n21\n34\n")
+check_example(factorial "120\n")
+check_example(counter "1\n2\n11\n3\n")
+check_example(arrays "[12, 20, 15]\nTotal: 47\n")
+check_example(primes "2\n3\n5\n7\n11\n13\n17\n19\n23\n")
+check_example(nested-loops "[1, 2, 3]\n[2, 4, 6]\n[3, 6, 9]\n")
 
 execute_process(COMMAND "${CLI}" missing-source.txt RESULT_VARIABLE status ERROR_VARIABLE err)
 if(NOT status EQUAL 1 OR NOT err MATCHES "Cannot open file")
@@ -39,4 +48,29 @@ endif()
 execute_process(COMMAND "${CLI}" session.txt RESULT_VARIABLE status ERROR_VARIABLE err)
 if(NOT status EQUAL 1 OR NOT err MATCHES "Lexical error: Line 3, column 1")
     message(FATAL_ERROR "Invalid file: ${err}")
+endif()
+
+file(WRITE multiline.txt [=[let values = [
+    10, 20, // ]
+    30
+];
+print(
+    values[1] + values[2]
+);
+print([1, 2);
+print(values[0]);
+]=])
+execute_process(COMMAND "${CLI}" INPUT_FILE multiline.txt
+    RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT status EQUAL 0 OR NOT out MATCHES " 50\n" OR NOT out MATCHES "> 10\n"
+   OR NOT err MATCHES "Syntax error: Line 1, column 12")
+    message(FATAL_ERROR "Multiline recovery failed: ${out} ${err}")
+endif()
+
+file(WRITE read.txt "print(input()); print(input());")
+file(WRITE names.txt "Grace Hopper\n")
+execute_process(COMMAND "${CLI}" read.txt INPUT_FILE names.txt
+    RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT status EQUAL 0 OR NOT out STREQUAL "Grace Hopper\nnull\n" OR err)
+    message(FATAL_ERROR "File input failed: ${out} ${err}")
 endif()

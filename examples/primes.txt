@@ -1,0 +1,11 @@
+fun isPrime(n) {
+    if (n < 2) return false;
+    for (let divisor = 2; divisor * divisor <= n; divisor = divisor + 1) {
+        if (n % divisor == 0) return false;
+    }
+    return true;
+}
+
+for (let n = 1; n <= 25; n = n + 1) {
+    if (isPrime(n)) print(n);
+}
