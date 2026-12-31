@@ -10,7 +10,7 @@ enum class TokenType {
     And, Or,
     Identifier, Number, String,
     Let, Print, If, Else, While, For, Break, Continue, True, False, Null,
-    Fun, Return,
+    Fun, Return, LeftBracket, RightBracket,
     End
 };
 

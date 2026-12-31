@@ -20,12 +20,16 @@ while (x < 5) {
     x = x + 1;
 }
 print(x);
+let name = input();
+Ada Lovelace
+print("Hello " + name);
 :quit
 print(99);
 ]=])
 execute_process(COMMAND "${CLI}" INPUT_FILE session.txt
     RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
 if(NOT status EQUAL 0 OR NOT out MATCHES "> 5\n" OR out MATCHES "99"
+   OR NOT out MATCHES "Hello Ada Lovelace"
    OR NOT err MATCHES "Lexical error: Line 2, column 1"
    OR NOT err MATCHES "Syntax error: Line 1, column 5"
    OR NOT err MATCHES "Runtime error: Line 1, column 7")

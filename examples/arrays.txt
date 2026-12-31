@@ -1,0 +1,8 @@
+let scores = [12, 18, 15];
+scores[1] = 20;
+let total = 0;
+for (let i = 0; i < len(scores); i = i + 1) {
+    total = total + scores[i];
+}
+print(scores);
+print("Total: " + str(total));

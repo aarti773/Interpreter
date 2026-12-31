@@ -16,7 +16,8 @@ struct Closure {
 
 class Environment {
 public:
-    explicit Environment(Environment* enclosing = nullptr) : parent(enclosing) {}
+    Environment();
+    explicit Environment(Environment* enclosing) : parent(enclosing) {}
     Environment(const Environment&) = delete;
     Environment& operator=(const Environment&) = delete;
     ~Environment();

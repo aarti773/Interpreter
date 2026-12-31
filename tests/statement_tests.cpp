@@ -31,6 +31,28 @@ void reject(Environment& env, const std::string& source, const std::string& mess
 } // namespace
 
 int main() try {
+    Environment arrays;
+    expect(arrays, R"(
+        let data = [[1, 2], true, null, "hello"];
+        let alias = data;
+        alias[0][1] = abs(-7);
+        print(data);
+        print("size=" + str(len(data)));
+        print(len(data[3]) + len([]));
+        fun first(a) { return a[0]; }
+        print(first(data)[1]);
+    )", "[[1, 7], true, null, hello]\nsize=4\n5\n7\n");
+    reject<RuntimeError>(arrays, "data[-1];", "Line 1, column 5: Index out of bounds");
+    reject<RuntimeError>(arrays, "data[4] = 1;", "Line 1, column 5: Index out of bounds");
+    reject<RuntimeError>(arrays, "data[0.5];", "Line 1, column 5: Expected an integer index");
+    reject<RuntimeError>(arrays, "data[true];", "Line 1, column 5: Expected an integer index");
+    reject<RuntimeError>(arrays, "1[0];", "Line 1, column 2: Expected an array");
+    reject<RuntimeError>(arrays, "data[0][1] = data;", "Line 1, column 8: Circular array reference");
+    reject<RuntimeError>(arrays, "len(1);", "Line 1, column 4: len expects an array or string");
+    reject<RuntimeError>(arrays, "abs();", "Line 1, column 4: Expected one argument");
+    reject<ParseError>(arrays, "data[1;", "Line 1, column 7: Expected ']' after index");
+    expect(arrays, "print(data[0][1]);", "7\n");
+
     Environment closures;
     expect(closures, R"(
         fun counter(n) {

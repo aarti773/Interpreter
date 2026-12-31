@@ -4,6 +4,9 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <unordered_set>
+
+static std::string display(const Value& value);
 
 namespace {
 using T = TokenType;
@@ -74,12 +77,69 @@ struct Evaluator {
     Value evaluate(const ast::Expr& expression, Environment& env);
     Value binary(const ast::Binary& expr, Environment& env);
     Value call(const ast::Call& expr, Environment& env);
+    Value builtin(Builtin fn, const ast::Call& expr, Environment& env);
+    Value index(const ast::Index& expr, Environment& env);
     Flow executeStatement(const ast::Stmt& statement, Environment& env);
     Flow executeStatements(const ast::Program& program, Environment& env);
 };
 
+Value Evaluator::builtin(Builtin fn, const ast::Call& expr, Environment& env) {
+    if (fn == Builtin::Input) {
+        if (!expr.arguments.empty()) error(expr.paren, "input expects no arguments");
+        std::string line;
+        if (!std::getline(std::cin, line)) return std::monostate{};
+        return line;
+    }
+    if (expr.arguments.size() != 1) error(expr.paren, "Expected one argument");
+    const Value arg = evaluate(*expr.arguments.front(), env);
+    if (fn == Builtin::Str) return display(arg);
+    if (fn == Builtin::Abs) {
+        if (auto n = std::get_if<double>(&arg)) return std::abs(*n);
+        error(expr.paren, "abs expects a number");
+    }
+    if (auto text = std::get_if<std::string>(&arg)) return static_cast<double>(text->size());
+    if (auto array = std::get_if<ArrayPtr>(&arg)) return static_cast<double>((*array)->elements.size());
+    error(expr.paren, "len expects an array or string");
+}
+
+bool reaches(const ArrayPtr& start, const ArrayPtr& target) {
+    std::vector<ArrayPtr> pending{start};
+    std::unordered_set<const Array*> seen;
+    while (!pending.empty()) {
+        auto current = pending.back();
+        pending.pop_back();
+        if (current == target) return true;
+        if (!seen.insert(current.get()).second) continue;
+        for (const auto& item : current->elements) {
+            if (auto child = std::get_if<ArrayPtr>(&item)) pending.push_back(*child);
+        }
+    }
+    return false;
+}
+
+Value Evaluator::index(const ast::Index& expr, Environment& env) {
+    const Value object = evaluate(*expr.object, env);
+    const auto array = std::get_if<ArrayPtr>(&object);
+    if (!array) error(expr.bracket, "Expected an array");
+    const Value key = evaluate(*expr.index, env);
+    const auto n = std::get_if<double>(&key);
+    if (!n || std::trunc(*n) != *n) error(expr.bracket, "Expected an integer index");
+    auto& items = (*array)->elements;
+    if (*n < 0 || *n >= items.size()) error(expr.bracket, "Index out of bounds");
+    auto& slot = items[static_cast<std::size_t>(*n)];
+    if (expr.replacement) {
+        Value value = evaluate(*expr.replacement, env);
+        if (auto child = std::get_if<ArrayPtr>(&value); child && reaches(*child, *array)) {
+            error(expr.bracket, "Circular array reference");
+        }
+        slot = std::move(value);
+    }
+    return slot;
+}
+
 Value Evaluator::call(const ast::Call& expr, Environment& env) {
     const Value callee = evaluate(*expr.callee, env);
+    if (auto fn = std::get_if<Builtin>(&callee)) return builtin(*fn, expr, env);
     if (!std::holds_alternative<FunctionPtr>(callee)) error(expr.paren, "Expected a function");
     const auto& closure = *std::get<FunctionPtr>(callee);
     const auto& fn = *closure.declaration;
@@ -166,10 +226,25 @@ Value Evaluator::evaluate(const ast::Expr& expression, Environment& env) {
         return env.lookup(variable->name);
     }
     if (auto expr = std::get_if<ast::Call>(&node)) return call(*expr, env);
+    if (auto array = std::get_if<ast::ArrayLiteral>(&node)) {
+        auto result = std::make_shared<Array>();
+        for (const auto& element : array->elements) {
+            result->elements.push_back(evaluate(*element, env));
+        }
+        return result;
+    }
+    if (auto access = std::get_if<ast::Index>(&node)) return index(*access, env);
     const auto& assign = std::get<ast::Assign>(node);
     auto& slot = env.lookup(assign.name);
     slot = evaluate(*assign.value, env);
     return slot;
+}
+
+Environment::Environment() : parent(nullptr) {
+    variables.emplace("input", std::make_shared<Value>(Builtin::Input));
+    variables.emplace("len", std::make_shared<Value>(Builtin::Len));
+    variables.emplace("abs", std::make_shared<Value>(Builtin::Abs));
+    variables.emplace("str", std::make_shared<Value>(Builtin::Str));
 }
 
 void Environment::declare(const Token& name, Value value) {
@@ -219,6 +294,16 @@ Value& Environment::lookup(const Token& name) {
 }
 
 static std::string display(const Value& value) {
+    if (std::holds_alternative<Builtin>(value)) return "<builtin>";
+    if (auto array = std::get_if<ArrayPtr>(&value)) {
+        std::string text = "[";
+        const auto& items = (*array)->elements;
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            if (i) text += ", ";
+            text += display(items[i]);
+        }
+        return text + "]";
+    }
     if (auto text = std::get_if<std::string>(&value)) return *text;
     if (auto boolean = std::get_if<bool>(&value)) return *boolean ? "true" : "false";
     if (auto n = std::get_if<double>(&value)) {

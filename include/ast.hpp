@@ -32,6 +32,15 @@ struct Call {
     std::vector<ExprPtr> arguments;
 };
 
+struct ArrayLiteral { std::vector<ExprPtr> elements; };
+
+struct Index {
+    ExprPtr object;
+    Token bracket;
+    ExprPtr index;
+    ExprPtr replacement; // Empty for reads.
+};
+
 struct Assign {
     Token name;
     ExprPtr value;
@@ -39,7 +48,7 @@ struct Assign {
 
 // Parentheses are represented by the nesting of the expression nodes.
 struct Expr {
-    using Node = std::variant<Literal, Variable, Unary, Binary, Assign, Call>;
+    using Node = std::variant<Literal, Variable, Unary, Binary, Assign, Call, ArrayLiteral, Index>;
     explicit Expr(Node value) : node(std::move(value)) {}
     Node node;
 };

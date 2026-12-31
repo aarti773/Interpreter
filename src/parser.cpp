@@ -200,6 +200,11 @@ private:
     ast::ExprPtr assignment() {
         auto target = binary(1);
         if (peek().type != T::Assign) return target;
+        if (auto index = std::get_if<ast::Index>(&target->node); index && !index->replacement) {
+            ++current;
+            index->replacement = assignment();
+            return target;
+        }
         auto variable = std::get_if<ast::Variable>(&target->node);
         if (!variable) error("Invalid assignment target");
         ++current;
@@ -224,23 +229,40 @@ private:
             return std::make_unique<ast::Expr>(ast::Unary{op, unary()});
         }
         auto expr = primary();
-        while (peek().type == T::LeftParen) {
-            ast::Call call{std::move(expr), tokens[current++], {}};
-            if (peek().type != T::RightParen) {
-                while (true) {
-                    call.arguments.push_back(assignment());
-                    if (peek().type != T::Comma) break;
-                    ++current;
-                }
+        while (peek().type == T::LeftParen || peek().type == T::LeftBracket) {
+            const auto& opener = tokens[current++];
+            if (opener.type == T::LeftBracket) {
+                auto index = assignment();
+                consume(T::RightBracket, "Expected ']' after index");
+                expr = std::make_unique<ast::Expr>(
+                    ast::Index{std::move(expr), opener, std::move(index), nullptr});
+            } else {
+                auto args = expressionList(T::RightParen);
+                consume(T::RightParen, "Expected ')' after arguments");
+                expr = std::make_unique<ast::Expr>(ast::Call{std::move(expr), opener, std::move(args)});
             }
-            consume(T::RightParen, "Expected ')' after arguments");
-            expr = std::make_unique<ast::Expr>(std::move(call));
         }
         return expr;
     }
 
+    std::vector<ast::ExprPtr> expressionList(T closing) {
+        std::vector<ast::ExprPtr> expressions;
+        if (peek().type == closing) return expressions;
+        while (true) {
+            expressions.push_back(assignment());
+            if (peek().type != T::Comma) return expressions;
+            ++current;
+        }
+    }
+
     ast::ExprPtr primary() {
         switch (peek().type) {
+            case T::LeftBracket: {
+                ++current;
+                auto elements = expressionList(T::RightBracket);
+                consume(T::RightBracket, "Expected ']' after array elements");
+                return std::make_unique<ast::Expr>(ast::ArrayLiteral{std::move(elements)});
+            }
             case T::Number:
             case T::String:
             case T::True:

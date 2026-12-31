@@ -102,6 +102,8 @@ private:
         }
         switch (c) {
             case '"': return scanString();
+            case '[': return T::LeftBracket;
+            case ']': return T::RightBracket;
             case '(': return T::LeftParen;
             case ')': return T::RightParen;
             case '{': return T::LeftBrace;
