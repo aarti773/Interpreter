@@ -31,6 +31,52 @@ void reject(Environment& env, const std::string& source, const std::string& mess
 } // namespace
 
 int main() try {
+    Environment closures;
+    expect(closures, R"(
+        fun counter(n) {
+            fun next() { n = n + 1; return n; }
+            return next;
+        }
+        let a = counter(0);
+        let b = counter(10);
+    )", "");
+    expect(closures, "print(a()); print(a()); print(b()); print(a());", "1\n2\n11\n3\n");
+    expect(closures, R"(
+        let read = null;
+        let write = null;
+        {
+            let value = 4;
+            fun get() { return value; }
+            fun set(x) { value = x; }
+            read = get;
+            write = set;
+        }
+        write(9);
+        print(read());
+        let name = "outer";
+        {
+            fun show() { print(name); }
+            let name = "inner";
+            show();
+        }
+    )", "9\nouter\n");
+    expect(closures, R"(
+        fun make(base) {
+            fun sum(n) { if (n == 0) return base; return n + sum(n - 1); }
+            return sum;
+        }
+        print(make(5)(3));
+    )", "11\n");
+    reject<ParseError>(closures, "while (true) { fun bad() { break; } }",
+                       "Line 1, column 28: 'break' outside loop");
+    std::weak_ptr<Closure> released;
+    {
+        Environment session;
+        run("let saved = null; { let x = null; fun f() { return x; } x = f; saved = f; }", session);
+        released = std::get<FunctionPtr>(evaluate(*parseExpression(tokenize("saved")), session));
+    }
+    if (!released.expired()) throw std::runtime_error("Closure cycle survived session");
+
     Environment functions;
     expect(functions, "fun fact(n) { if (n <= 1) return 1; return n * fact(n - 1); }", "");
     expect(functions, "print(fact(5)); print(fact(0));", "120\n1\n");

@@ -99,7 +99,7 @@ private:
         consume(T::LeftBrace, "Expected '{' before function body");
         ast::Program statements;
         while (peek().type != T::RightBrace && peek().type != T::End) {
-            statements.push_back(statement());
+            statements.push_back(peek().type == T::Fun ? function() : statement());
         }
         consume(T::RightBrace, "Expected '}' after block");
         return statements;
@@ -121,14 +121,18 @@ private:
             }
         }
         consume(T::RightParen, "Expected ')' after parameters");
+        const auto outerDepth = loopDepth;
+        const bool outerFunction = inFunction;
+        loopDepth = 0;
         inFunction = true;
         fn->body = block();
-        inFunction = false;
+        inFunction = outerFunction;
+        loopDepth = outerDepth;
         return std::make_unique<ast::Stmt>(std::move(fn));
     }
 
     ast::StmtPtr statement() {
-        if (peek().type == T::Fun) error("Functions must be declared at top level");
+        if (peek().type == T::Fun) error("Use a block around a function declaration");
         if (peek().type == T::Return) {
             if (!inFunction) error("'return' outside function");
             ++current;

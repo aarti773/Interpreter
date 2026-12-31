@@ -1,6 +1,7 @@
 #include "evaluator.hpp"
 
 #include <charconv>
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 
@@ -80,14 +81,17 @@ struct Evaluator {
 Value Evaluator::call(const ast::Call& expr, Environment& env) {
     const Value callee = evaluate(*expr.callee, env);
     if (!std::holds_alternative<FunctionPtr>(callee)) error(expr.paren, "Expected a function");
-    const auto& fn = *std::get<FunctionPtr>(callee);
+    const auto& closure = *std::get<FunctionPtr>(callee);
+    const auto& fn = *closure.declaration;
     if (fn.parameters.size() != expr.arguments.size()) {
         error(expr.paren, "Expected " + std::to_string(fn.parameters.size()) +
               " arguments, got " + std::to_string(expr.arguments.size()));
     }
     if (depth >= 128) error(expr.paren, "Maximum call depth exceeded");
 
-    Environment locals(&globals);
+    Environment captured(&globals);
+    captured.importCaptures(std::get<FunctionPtr>(callee));
+    Environment locals(&captured);
     for (std::size_t i = 0; i < fn.parameters.size(); ++i) {
         locals.declare(fn.parameters[i], evaluate(*expr.arguments[i], env));
     }
@@ -169,15 +173,47 @@ Value Evaluator::evaluate(const ast::Expr& expression, Environment& env) {
 }
 
 void Environment::declare(const Token& name, Value value) {
-    if (!variables.emplace(name.lexeme, std::move(value)).second) {
+    if (!variables.emplace(name.lexeme, std::make_shared<Value>(std::move(value))).second) {
         error(name, "Duplicate declaration '" + name.lexeme + "'");
     }
+}
+
+Environment::~Environment() {
+    // A captured variable can itself hold the closure. Break cycles at session end.
+    for (auto& entry : closures) {
+        if (auto fn = entry.lock()) fn->captured.clear();
+    }
+}
+
+void Environment::defineFunction(std::shared_ptr<const ast::Function> declaration) {
+    auto fn = std::make_shared<Closure>();
+    fn->declaration = std::move(declaration);
+    // Freeze visible local names, sharing their mutable values. Globals stay live.
+    auto scope = this;
+    while (scope->parent) {
+        fn->captured.insert(scope->variables.begin(), scope->variables.end());
+        scope = scope->parent;
+    }
+    declare(fn->declaration->name, fn);
+    if (fn->captured.empty()) return;
+    auto& entries = scope->closures;
+    if (entries.size() == entries.capacity()) {
+        entries.erase(std::remove_if(entries.begin(), entries.end(),
+            [](const auto& entry) { return entry.expired(); }), entries.end());
+    }
+    entries.push_back(fn);
+}
+
+void Environment::importCaptures(const FunctionPtr& fn) {
+    variables = fn->captured;
+    // Bind recursion only during the call to avoid a permanent self-reference.
+    variables[fn->declaration->name.lexeme] = std::make_shared<Value>(fn);
 }
 
 Value& Environment::lookup(const Token& name) {
     for (auto scope = this; scope; scope = scope->parent) {
         auto it = scope->variables.find(name.lexeme);
-        if (it != scope->variables.end()) return it->second;
+        if (it != scope->variables.end()) return *it->second;
     }
     error(name, "Undefined variable '" + name.lexeme + "'");
 }
@@ -192,15 +228,15 @@ static std::string display(const Value& value) {
         if (result.ec != std::errc{}) throw RuntimeError("Cannot format number");
         return std::string(buffer, result.ptr);
     }
-    if (auto fn = std::get_if<FunctionPtr>(&value)) return "<fun " + (*fn)->name.lexeme + ">";
+    if (auto fn = std::get_if<FunctionPtr>(&value)) return "<fun " + (*fn)->declaration->name.lexeme + ">";
     return "null";
 }
 
 namespace {
 Flow Evaluator::executeStatement(const ast::Stmt& statement, Environment& env) {
     const auto& node = statement.node;
-    if (auto fn = std::get_if<FunctionPtr>(&node)) {
-        env.declare((*fn)->name, *fn);
+    if (auto fn = std::get_if<std::shared_ptr<const ast::Function>>(&node)) {
+        env.defineFunction(*fn);
         return Flow::Normal;
     }
     if (auto ret = std::get_if<ast::Return>(&node)) {
