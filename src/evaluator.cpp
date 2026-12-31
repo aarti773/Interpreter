@@ -2,6 +2,7 @@
 
 #include <charconv>
 #include <cmath>
+#include <iostream>
 
 namespace {
 using T = TokenType;
@@ -61,7 +62,41 @@ double number(const Value& value, const Token& op) {
     error(op, "Expected numeric operand for '" + op.lexeme + "'");
 }
 
-Value binary(const ast::Binary& expr, Environment& env) {
+enum class Flow { Normal, Break, Continue, Return };
+
+struct Evaluator {
+    Environment& globals;
+    std::ostream& output;
+    unsigned depth = 0;
+    Value result{};
+
+    Value evaluate(const ast::Expr& expression, Environment& env);
+    Value binary(const ast::Binary& expr, Environment& env);
+    Value call(const ast::Call& expr, Environment& env);
+    Flow executeStatement(const ast::Stmt& statement, Environment& env);
+    Flow executeStatements(const ast::Program& program, Environment& env);
+};
+
+Value Evaluator::call(const ast::Call& expr, Environment& env) {
+    const Value callee = evaluate(*expr.callee, env);
+    if (!std::holds_alternative<FunctionPtr>(callee)) error(expr.paren, "Expected a function");
+    const auto& fn = *std::get<FunctionPtr>(callee);
+    if (fn.parameters.size() != expr.arguments.size()) {
+        error(expr.paren, "Expected " + std::to_string(fn.parameters.size()) +
+              " arguments, got " + std::to_string(expr.arguments.size()));
+    }
+    if (depth >= 128) error(expr.paren, "Maximum call depth exceeded");
+
+    Environment locals(&globals);
+    for (std::size_t i = 0; i < fn.parameters.size(); ++i) {
+        locals.declare(fn.parameters[i], evaluate(*expr.arguments[i], env));
+    }
+    Evaluator frame{globals, output, depth + 1};
+    frame.executeStatements(fn.body, locals);
+    return frame.result;
+}
+
+Value Evaluator::binary(const ast::Binary& expr, Environment& env) {
     const auto& op = expr.op;
     const Value left = evaluate(*expr.left, env);
     // Keep right-hand evaluation inside the short-circuit operators.
@@ -110,6 +145,10 @@ Value evaluate(const ast::Expr& expression) {
 }
 
 Value evaluate(const ast::Expr& expression, Environment& env) {
+    return Evaluator{env, std::cout}.evaluate(expression, env);
+}
+
+Value Evaluator::evaluate(const ast::Expr& expression, Environment& env) {
     const auto& node = expression.node;
     if (auto value = std::get_if<ast::Literal>(&node)) return literal(value->value);
     if (auto expr = std::get_if<ast::Binary>(&node)) return binary(*expr, env);
@@ -122,6 +161,7 @@ Value evaluate(const ast::Expr& expression, Environment& env) {
     if (auto variable = std::get_if<ast::Variable>(&node)) {
         return env.lookup(variable->name);
     }
+    if (auto expr = std::get_if<ast::Call>(&node)) return call(*expr, env);
     const auto& assign = std::get<ast::Assign>(node);
     auto& slot = env.lookup(assign.name);
     slot = evaluate(*assign.value, env);
@@ -152,21 +192,26 @@ static std::string display(const Value& value) {
         if (result.ec != std::errc{}) throw RuntimeError("Cannot format number");
         return std::string(buffer, result.ptr);
     }
+    if (auto fn = std::get_if<FunctionPtr>(&value)) return "<fun " + (*fn)->name.lexeme + ">";
     return "null";
 }
 
 namespace {
-enum class Flow { Normal, Break, Continue };
-
-Flow executeStatements(const ast::Program& program, Environment& env, std::ostream& output);
-
-Flow executeStatement(const ast::Stmt& statement, Environment& env, std::ostream& output) {
+Flow Evaluator::executeStatement(const ast::Stmt& statement, Environment& env) {
     const auto& node = statement.node;
+    if (auto fn = std::get_if<FunctionPtr>(&node)) {
+        env.declare((*fn)->name, *fn);
+        return Flow::Normal;
+    }
+    if (auto ret = std::get_if<ast::Return>(&node)) {
+        if (ret->value) result = evaluate(*ret->value, env);
+        return Flow::Return;
+    }
     if (std::holds_alternative<ast::Break>(node)) return Flow::Break;
     if (std::holds_alternative<ast::Continue>(node)) return Flow::Continue;
     if (auto block = std::get_if<ast::Block>(&node)) {
         Environment local(&env);
-        return executeStatements(block->statements, local, output);
+        return executeStatements(block->statements, local);
     } else if (auto decl = std::get_if<ast::Let>(&node)) {
         env.declare(decl->name, evaluate(*decl->initializer, env));
     } else if (auto print = std::get_if<ast::Print>(&node)) {
@@ -176,16 +221,20 @@ Flow executeStatement(const ast::Stmt& statement, Environment& env, std::ostream
     } else if (auto branch = std::get_if<ast::If>(&node)) {
         const auto& selected = truthy(evaluate(*branch->condition, env))
             ? branch->thenBranch : branch->elseBranch;
-        if (selected) return executeStatement(*selected, env, output);
+        if (selected) return executeStatement(*selected, env);
     } else if (auto loop = std::get_if<ast::While>(&node)) {
         while (truthy(evaluate(*loop->condition, env))) {
-            if (executeStatement(*loop->body, env, output) == Flow::Break) break;
+            const auto flow = executeStatement(*loop->body, env);
+            if (flow == Flow::Return) return flow;
+            if (flow == Flow::Break) break;
         }
     } else if (auto loop = std::get_if<ast::For>(&node)) {
         Environment local(&env);
-        if (loop->initializer) executeStatement(*loop->initializer, local, output);
+        if (loop->initializer) executeStatement(*loop->initializer, local);
         while (!loop->condition || truthy(evaluate(*loop->condition, local))) {
-            if (executeStatement(*loop->body, local, output) == Flow::Break) break;
+            const auto flow = executeStatement(*loop->body, local);
+            if (flow == Flow::Return) return flow;
+            if (flow == Flow::Break) break;
             // A continue still runs the update before the next condition check.
             if (loop->update) evaluate(*loop->update, local);
         }
@@ -193,9 +242,9 @@ Flow executeStatement(const ast::Stmt& statement, Environment& env, std::ostream
     return Flow::Normal;
 }
 
-Flow executeStatements(const ast::Program& program, Environment& env, std::ostream& output) {
+Flow Evaluator::executeStatements(const ast::Program& program, Environment& env) {
     for (const auto& statement : program) {
-        auto flow = executeStatement(*statement, env, output);
+        auto flow = executeStatement(*statement, env);
         if (flow != Flow::Normal) return flow;
     }
     return Flow::Normal;
@@ -203,5 +252,5 @@ Flow executeStatements(const ast::Program& program, Environment& env, std::ostre
 } // namespace
 
 void execute(const ast::Program& program, Environment& env, std::ostream& output) {
-    executeStatements(program, env, output);
+    Evaluator{env, output}.executeStatements(program, env);
 }

@@ -7,6 +7,7 @@ using T = TokenType;
 
 const std::unordered_map<std::string_view, T> keywords{
     {"let", T::Let}, {"print", T::Print}, {"if", T::If}, {"else", T::Else},
+    {"fun", T::Fun}, {"return", T::Return},
     {"for", T::For}, {"break", T::Break}, {"continue", T::Continue},
     {"while", T::While}, {"true", T::True}, {"false", T::False}, {"null", T::Null}
 };

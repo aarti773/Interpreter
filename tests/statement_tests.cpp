@@ -31,6 +31,28 @@ void reject(Environment& env, const std::string& source, const std::string& mess
 } // namespace
 
 int main() try {
+    Environment functions;
+    expect(functions, "fun fact(n) { if (n <= 1) return 1; return n * fact(n - 1); }", "");
+    expect(functions, "print(fact(5)); print(fact(0));", "120\n1\n");
+    expect(functions, R"(
+        let x = 7;
+        fun readX() { return x; }
+        fun add(x, y) { return x + y; }
+        fun early(x) { for (;;) { while (true) return readX(); } }
+        fun log(n) { print(n); }
+        fun empty() { return; print(99); }
+        print(add(early(3), fact(3)));
+        print(log(4));
+        print(empty());
+    )", "13\n4\nnull\nnull\n");
+    reject<ParseError>(functions, "return 1;", "Line 1, column 1: 'return' outside function");
+    reject<ParseError>(functions, "fun f(a,a) {}", "Line 1, column 9: Duplicate parameter 'a'");
+    reject<RuntimeError>(functions, "fact();", "Line 1, column 5: Expected 1 arguments, got 0");
+    reject<RuntimeError>(functions, "x();", "Line 1, column 2: Expected a function");
+    expect(functions, "fun again() { again(); }", "");
+    reject<RuntimeError>(functions, "again();", "Line 1, column 20: Maximum call depth exceeded");
+    expect(functions, "print(fact(3));", "6\n");
+
     Environment loops;
     expect(loops, R"(
         for (let i = 0; i < 3; i = i + 1) {

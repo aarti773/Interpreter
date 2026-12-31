@@ -33,7 +33,7 @@ public:
     ast::Program program() {
         ast::Program statements;
         while (current < tokens.size() - 1) {
-            statements.push_back(statement());
+            statements.push_back(peek().type == T::Fun ? function() : statement());
         }
         return statements;
     }
@@ -50,6 +50,7 @@ private:
     const std::vector<Token>& tokens;
     std::size_t current = 0;
     std::size_t loopDepth = 0;
+    bool inFunction = false;
 
     const Token& peek() const { return tokens[current]; }
 
@@ -94,7 +95,48 @@ private:
         return std::make_unique<ast::Stmt>(std::move(loop));
     }
 
+    ast::Program block() {
+        consume(T::LeftBrace, "Expected '{' before function body");
+        ast::Program statements;
+        while (peek().type != T::RightBrace && peek().type != T::End) {
+            statements.push_back(statement());
+        }
+        consume(T::RightBrace, "Expected '}' after block");
+        return statements;
+    }
+
+    ast::StmtPtr function() {
+        ++current;
+        auto fn = std::make_shared<ast::Function>();
+        fn->name = consume(T::Identifier, "Expected function name");
+        consume(T::LeftParen, "Expected '(' after function name");
+        if (peek().type != T::RightParen) {
+            while (true) {
+                for (const auto& param : fn->parameters) {
+                    if (param.lexeme == peek().lexeme) error("Duplicate parameter '" + param.lexeme + "'");
+                }
+                fn->parameters.push_back(consume(T::Identifier, "Expected parameter name"));
+                if (peek().type != T::Comma) break;
+                ++current;
+            }
+        }
+        consume(T::RightParen, "Expected ')' after parameters");
+        inFunction = true;
+        fn->body = block();
+        inFunction = false;
+        return std::make_unique<ast::Stmt>(std::move(fn));
+    }
+
     ast::StmtPtr statement() {
+        if (peek().type == T::Fun) error("Functions must be declared at top level");
+        if (peek().type == T::Return) {
+            if (!inFunction) error("'return' outside function");
+            ++current;
+            ast::ExprPtr value;
+            if (peek().type != T::Semicolon) value = assignment();
+            consume(T::Semicolon, "Expected ';' after return");
+            return std::make_unique<ast::Stmt>(ast::Return{std::move(value)});
+        }
         if (peek().type == T::For) return forStatement();
         if (peek().type == T::Break || peek().type == T::Continue) {
             if (loopDepth == 0) error("'" + peek().lexeme + "' outside loop");
@@ -123,13 +165,7 @@ private:
         }
         if (peek().type == T::Else) error("Unexpected 'else' without matching 'if'");
         if (peek().type == T::LeftBrace) {
-            ++current;
-            ast::Block block;
-            while (peek().type != T::RightBrace && peek().type != T::End) {
-                block.statements.push_back(statement());
-            }
-            consume(T::RightBrace, "Expected '}' after block");
-            return std::make_unique<ast::Stmt>(std::move(block));
+            return std::make_unique<ast::Stmt>(ast::Block{block()});
         }
         if (peek().type == T::RightBrace) error("Unexpected '}'");
         if (peek().type == T::Let) {
@@ -183,7 +219,20 @@ private:
             const auto& op = tokens[current++];
             return std::make_unique<ast::Expr>(ast::Unary{op, unary()});
         }
-        return primary();
+        auto expr = primary();
+        while (peek().type == T::LeftParen) {
+            ast::Call call{std::move(expr), tokens[current++], {}};
+            if (peek().type != T::RightParen) {
+                while (true) {
+                    call.arguments.push_back(assignment());
+                    if (peek().type != T::Comma) break;
+                    ++current;
+                }
+            }
+            consume(T::RightParen, "Expected ')' after arguments");
+            expr = std::make_unique<ast::Expr>(std::move(call));
+        }
+        return expr;
     }
 
     ast::ExprPtr primary() {

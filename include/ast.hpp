@@ -26,6 +26,12 @@ struct Binary {
     ExprPtr right;
 };
 
+struct Call {
+    ExprPtr callee;
+    Token paren;
+    std::vector<ExprPtr> arguments;
+};
+
 struct Assign {
     Token name;
     ExprPtr value;
@@ -33,7 +39,7 @@ struct Assign {
 
 // Parentheses are represented by the nesting of the expression nodes.
 struct Expr {
-    using Node = std::variant<Literal, Variable, Unary, Binary, Assign>;
+    using Node = std::variant<Literal, Variable, Unary, Binary, Assign, Call>;
     explicit Expr(Node value) : node(std::move(value)) {}
     Node node;
 };
@@ -72,8 +78,17 @@ struct For {
 struct Break {};
 struct Continue {};
 
+struct Function {
+    Token name;
+    std::vector<Token> parameters;
+    Program body;
+};
+
+struct Return { ExprPtr value; };
+
 struct Stmt {
-    using Node = std::variant<Let, Expression, Print, Block, If, While, For, Break, Continue>;
+    using Node = std::variant<Let, Expression, Print, Block, If, While, For, Break, Continue,
+                              std::shared_ptr<const Function>, Return>;
     explicit Stmt(Node value) : node(std::move(value)) {}
     Node node;
 };
