@@ -59,12 +59,26 @@ print(
 );
 print([1, 2);
 print(values[0]);
+let bad = ; {
+print(values[1]);
+for (let i = 0;
+     i < 2;
+     i = i + 1) print(i);
 ]=])
 execute_process(COMMAND "${CLI}" INPUT_FILE multiline.txt
     RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
 if(NOT status EQUAL 0 OR NOT out MATCHES " 50\n" OR NOT out MATCHES "> 10\n"
+   OR NOT out MATCHES "> 20\n" OR NOT out MATCHES " 0\n1\n"
+   OR NOT err MATCHES "Syntax error: Line 1, column 11"
    OR NOT err MATCHES "Syntax error: Line 1, column 12")
     message(FATAL_ERROR "Multiline recovery failed: ${out} ${err}")
+endif()
+
+file(WRITE unfinished.txt "print(\n42")
+execute_process(COMMAND "${CLI}" INPUT_FILE unfinished.txt
+    RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT status EQUAL 1 OR NOT err MATCHES "Syntax error: Line 2, column 3")
+    message(FATAL_ERROR "Unexpected EOF diagnostic: ${status} ${err}")
 endif()
 
 file(WRITE read.txt "print(input()); print(input());")

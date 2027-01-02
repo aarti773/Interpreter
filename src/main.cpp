@@ -6,16 +6,23 @@
 #include <iostream>
 
 namespace {
-bool run(const std::vector<Token>& tokens, Environment& env) {
+enum class Result { Success, Error, Incomplete };
+
+Result run(std::string_view source, Environment& env, bool interactive = false) {
     try {
-        execute(parseProgram(tokens), env, std::cout);
-        return true;
+        execute(parseProgram(tokenize(source)), env, std::cout);
+        return Result::Success;
+    } catch (const LexerError& error) {
+        std::cerr << "Lexical error: " << error.what() << '\n';
+    } catch (const IncompleteInput& error) {
+        if (interactive) return Result::Incomplete;
+        std::cerr << "Syntax error: " << error.what() << '\n';
     } catch (const ParseError& error) {
         std::cerr << "Syntax error: " << error.what() << '\n';
     } catch (const RuntimeError& error) {
         std::cerr << "Runtime error: " << error.what() << '\n';
     }
-    return false;
+    return Result::Error;
 }
 
 int runFile(const char* path) {
@@ -33,44 +40,7 @@ int runFile(const char* path) {
     std::string_view text(source);
     if (text.substr(0, 3) == "\xEF\xBB\xBF") text.remove_prefix(3);
     Environment env;
-    try {
-        return run(tokenize(text), env) ? 0 : 1;
-    } catch (const LexerError& error) {
-        std::cerr << "Lexical error: " << error.what() << '\n';
-        return 1;
-    }
-}
-
-bool needsMoreInput(const std::vector<Token>& tokens) {
-    using T = TokenType;
-    std::vector<T> expected;
-    T previous = T::End;
-    std::size_t forHeader = 0;
-    for (const auto& token : tokens) {
-        switch (token.type) {
-            case T::LeftBrace: expected.push_back(T::RightBrace); break;
-            case T::LeftBracket: expected.push_back(T::RightBracket); break;
-            case T::LeftParen:
-                expected.push_back(T::RightParen);
-                if (previous == T::For) forHeader = expected.size();
-                break;
-            case T::RightBrace:
-            case T::RightBracket:
-            case T::RightParen:
-                // Let the parser diagnose mismatches immediately.
-                if (expected.empty() || expected.back() != token.type) return false;
-                if (expected.size() == forHeader) forHeader = 0;
-                expected.pop_back();
-                break;
-            case T::Semicolon:
-                if (!expected.empty() && expected.back() != T::RightBrace &&
-                    expected.size() != forHeader) return false;
-                break;
-            default: break;
-        }
-        previous = token.type;
-    }
-    return !expected.empty();
+    return run(text, env) == Result::Success ? 0 : 1;
 }
 
 int repl() {
@@ -86,21 +56,12 @@ int repl() {
             pending.clear();
             continue;
         }
+        if (!pending.empty()) pending += '\n';
         pending += line;
-        try {
-            auto tokens = tokenize(pending);
-            if (needsMoreInput(tokens)) {
-                pending += '\n';
-                continue;
-            }
-            run(tokens, env);
-        } catch (const LexerError& error) {
-            std::cerr << "Lexical error: " << error.what() << '\n';
-        }
-        pending.clear();
+        if (run(pending, env, true) != Result::Incomplete) pending.clear();
     }
     if (!pending.empty()) {
-        std::cerr << "Syntax error: unfinished input at end of session\n";
+        run(pending, env);
         return 1;
     }
     return 0;

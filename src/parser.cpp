@@ -55,8 +55,19 @@ private:
     const Token& peek() const { return tokens[current]; }
 
     [[noreturn]] void error(const std::string& message) const {
-        throw ParseError("Line " + std::to_string(peek().line) + ", column " +
-                         std::to_string(peek().column) + ": " + message);
+        const auto diagnostic = "Line " + std::to_string(peek().line) + ", column " +
+                                std::to_string(peek().column) + ": " + message;
+        // Only continue a submission if parsing reached the end inside a delimiter.
+        if (peek().type == T::End) {
+            int depth = 0;
+            for (const auto& token : tokens) {
+                const auto t = token.type;
+                if (t == T::LeftBrace || t == T::LeftBracket || t == T::LeftParen) ++depth;
+                if (t == T::RightBrace || t == T::RightBracket || t == T::RightParen) --depth;
+            }
+            if (depth > 0) throw IncompleteInput(diagnostic);
+        }
+        throw ParseError(diagnostic);
     }
 
     const Token& consume(T type, const char* message) {
