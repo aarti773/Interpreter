@@ -247,10 +247,15 @@ Environment::Environment() : parent(nullptr) {
     variables.emplace("str", std::make_shared<Value>(Builtin::Str));
 }
 
-void Environment::declare(const Token& name, Value value) {
-    if (!variables.emplace(name.lexeme, std::make_shared<Value>(std::move(value))).second) {
+void Environment::checkDeclaration(const Token& name) const {
+    if (variables.count(name.lexeme)) {
         error(name, "Duplicate declaration '" + name.lexeme + "'");
     }
+}
+
+void Environment::declare(const Token& name, Value value) {
+    checkDeclaration(name);
+    variables.emplace(name.lexeme, std::make_shared<Value>(std::move(value)));
 }
 
 Environment::~Environment() {
@@ -334,6 +339,8 @@ Flow Evaluator::executeStatement(const ast::Stmt& statement, Environment& env) {
         Environment local(&env);
         return executeStatements(block->statements, local);
     } else if (auto decl = std::get_if<ast::Let>(&node)) {
+        // An invalid declaration must not run an initializer with side effects.
+        env.checkDeclaration(decl->name);
         env.declare(decl->name, evaluate(*decl->initializer, env));
     } else if (auto print = std::get_if<ast::Print>(&node)) {
         output << display(evaluate(*print->expression, env)) << '\n';

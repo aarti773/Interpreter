@@ -185,6 +185,13 @@ int main() try {
     expect(env, R"(y = "hi"; print(y + "!"); print(null); print(x > 1); print(false);)",
            "hi!\nnull\ntrue\nfalse\n");
     reject<RuntimeError>(env, "let x = 0;", "Line 1, column 5: Duplicate declaration 'x'");
+    reject<RuntimeError>(env, "let x = (x = 99);", "Line 1, column 5: Duplicate declaration 'x'");
+    reject<RuntimeError>(env, "let x = 1 / 0;", "Line 1, column 5: Duplicate declaration 'x'");
+    reject<RuntimeError>(env, "{ let y = 1; let y = (x = 8); }",
+                         "Line 1, column 18: Duplicate declaration 'y'");
+    expect(env, "print(x);", "2.5\n");
+    reject<RuntimeError>(env, "let retry = 1/0;", "Line 1, column 14: Division by zero");
+    expect(env, "let retry = 4; print(retry);", "4\n");
     reject<RuntimeError>(env, "x = 1/0;", "Line 1, column 6: Division by zero");
     expect(env, "print(x);", "2.5\n");
     reject<RuntimeError>(env, "z = 2;", "Line 1, column 1: Undefined variable 'z'");

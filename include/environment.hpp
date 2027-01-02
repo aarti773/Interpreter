@@ -22,6 +22,7 @@ public:
     Environment& operator=(const Environment&) = delete;
     ~Environment();
 
+    void checkDeclaration(const Token& name) const;
     void declare(const Token& name, Value value);
     void defineFunction(std::shared_ptr<const ast::Function> declaration);
     void importCaptures(const FunctionPtr& fn);
