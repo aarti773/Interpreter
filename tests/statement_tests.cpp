@@ -94,6 +94,17 @@ int main() try {
     std::weak_ptr<Closure> released;
     {
         Environment session;
+        run("let data = [42]; fun wrap(a) { fun get() { return a[0]; } return get; }", session);
+        std::weak_ptr<Array> captured = std::get<ArrayPtr>(
+            evaluate(*parseExpression(tokenize("data")), session));
+        run("let read = wrap(data); data = null; let alias = read; read = null;", session);
+        if (captured.expired()) throw std::runtime_error("Captured array released too early");
+        expect(session, "print(alias());", "42\n");
+        run("alias = null;", session);
+        if (!captured.expired()) throw std::runtime_error("Array outlived its last closure");
+    }
+    {
+        Environment session;
         run("let saved = null; { let x = null; fun f() { return x; } x = f; saved = f; }", session);
         released = std::get<FunctionPtr>(evaluate(*parseExpression(tokenize("saved")), session));
     }

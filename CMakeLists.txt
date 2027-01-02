@@ -41,5 +41,7 @@ if(BUILD_TESTING)
 
     add_test(NAME cli_tests COMMAND ${CMAKE_COMMAND}
         -DCLI=$<TARGET_FILE:interpreter> -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.cmake)
-    set_tests_properties(cli_tests PROPERTIES TIMEOUT 15)
+    add_test(NAME error_tests COMMAND ${CMAKE_COMMAND}
+        -DCLI=$<TARGET_FILE:interpreter> -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/errors.cmake)
+    set_tests_properties(cli_tests error_tests PROPERTIES TIMEOUT 15)
 endif()

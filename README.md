@@ -113,8 +113,8 @@ Run from the same PowerShell session used for the build.
 ctest --test-dir build-winlibs --output-on-failure
 ~~~
 
-The six suites cover tokens, AST ownership, parsing, evaluation, statements
-and terminal behavior. The CLI suite checks the output of all six examples.
+The seven suites cover tokens, AST ownership, parsing, evaluation, statements,
+terminal behavior and file errors. The CLI suite checks all six examples.
 
 ## Limits
 
