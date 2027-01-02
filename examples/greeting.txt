@@ -1,0 +1,7 @@
+print("What is your name?");
+let name = input();
+if (name == null || name == "") {
+    print("Hello, visitor!");
+} else {
+    print("Hello, " + name + "!");
+}

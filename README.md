@@ -86,6 +86,8 @@ for indexing, input and conversions.
 | [Factorial](examples/factorial.txt) | Recursive calls and a base case |
 | [Counters](examples/counter.txt) | State shared across calls to a closure |
 | [Scores](examples/arrays.txt) | Array traversal and string conversion |
+| [Scopes](examples/scopes.txt) | How a nested declaration shadows an outer variable |
+| [Greeting](examples/greeting.txt) | Reading a full name or pressing Enter for a default greeting |
 
 ## How execution works
 
@@ -114,7 +116,7 @@ ctest --test-dir build-winlibs --output-on-failure
 ~~~
 
 The seven suites cover tokens, AST ownership, parsing, evaluation, statements,
-terminal behavior and file errors. The CLI suite checks all six examples.
+terminal behavior and file errors. The CLI suite checks all eight examples.
 
 ## Limits
 

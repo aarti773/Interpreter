@@ -1,0 +1,11 @@
+let level = "global";
+{
+    let level = "outer";
+    {
+        print(level);
+        let level = "inner";
+        print(level);
+    }
+    print(level);
+}
+print(level);
