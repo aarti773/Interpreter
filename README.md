@@ -4,6 +4,16 @@ A C++17 tree-walk interpreter for a small, dynamically typed language. Run a
 source file or enter statements in an interactive terminal. The lexer, parser
 and evaluator use the C++ standard library without external parsing libraries.
 
+The project explores how an interpreter turns source text into operations on
+values, from choosing which operator runs first to keeping a variable alive
+after a function returns.
+
+## Demo Video
+
+**[ADD YOUR DEMO VIDEO LINK HERE]**
+
+## A first example
+
 ~~~text
 fun makeCounter(start) {
     fun next() {
@@ -23,12 +33,26 @@ The [counter example](examples/counter.txt) shows two independent counters.
 
 ## Build on Windows
 
-Use PowerShell from the repository root. The tested setup uses WinLibs GCC
+Use a C++17 compiler, CMake 3.20 or later for the commands below, and
+MinGW Make. The tested setup uses WinLibs GCC
 16.2, MinGW Makefiles and CMake 4.4. The compiler needs floating-point
 `std::from_chars` and `std::to_chars` support.
 
-If multiple compilers are installed, select the WinGet WinLibs package for
-this terminal session first.
+If you need the toolchain, the WinLibs bundle includes all three tools.
+
+~~~powershell
+winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT --scope user
+~~~
+
+Clone the repository with Git or open an existing checkout in PowerShell.
+
+~~~powershell
+git clone https://github.com/aarti773/Interpreter.git
+cd Interpreter
+~~~
+
+For a WinGet installation, select WinLibs for this terminal session.
+Skip this step if the correct tools are already on PATH.
 
 ~~~powershell
 $bin = (Get-Item "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.POSIX.UCRT_*\mingw64\bin\g++.exe" -ErrorAction Stop).DirectoryName
@@ -74,6 +98,10 @@ unfinished input or `:quit` to exit. In a multiline conditional, put
 
 ## Language
 
+Declare variables with `let`, branch with `if` and `else`, and repeat statements
+with `while` or `for`. Both loops support `break` and `continue`. Values include
+numbers, strings, booleans, null, arrays and functions. Use `//` for comments.
+
 The [language reference](docs/language.md) covers expressions, control flow,
 functions and scope. See [arrays and built-ins](docs/arrays-and-builtins.md)
 for indexing, input and conversions.
@@ -107,6 +135,21 @@ Source → Lexer → Tokens → Parser → Abstract syntax tree → Evaluator �
    Blocks search outward for a binding. Closures retain shared bindings for
    the local names visible when the function was defined.
 
+The tree keeps the structure of each expression available for repeated
+execution. A loop can evaluate its condition many times without parsing
+it again. Each function call gets fresh local bindings. A closure shares
+its function declaration and captured variables across calls.
+
+## Repository layout
+
+| Directory | Contents |
+| --- | --- |
+| `include/` | Token, AST, environment and runtime value definitions |
+| `src/` | Lexer, parser, evaluator, environment and terminal entry point |
+| `examples/` | Runnable programs |
+| `tests/` | C++ tests and command-line checks run by CTest |
+| `docs/` | Language reference and [implementation walkthrough](docs/PROJECT_EXPLANATION.md) |
+
 ## Tests
 
 Run from the same PowerShell session used for the build.
@@ -126,5 +169,12 @@ terminal behavior and file errors. The CLI suite checks all eight examples.
   until the session ends.
 - A runtime error stops the current submission. Changes already made remain
   visible in the REPL.
+
+## Possible improvements
+
+The parser currently stops at the first syntax error in a file. Recovering
+at statement boundaries could help report several errors in one run.
+Closures could also retain fewer values by capturing only the local names
+their bodies use.
 
 The tree-walk design draws on Robert Nystrom's [Crafting Interpreters](https://craftinginterpreters.com/).
